@@ -50,6 +50,11 @@ export default function DashboardScreen() {
       ]);
       const activeModule = modules.find((m) => !m.is_completed && !m.is_locked) ?? modules[0] ?? null;
       setCurrentModule(activeModule);
+    } catch {
+      // The roadmap could not be loaded (offline, or no learning path for the goal).
+      // Show the rest of the dashboard without a current-module card instead of
+      // leaving the rejection unhandled; the Roadmap tab reports the error.
+      setCurrentModule(null);
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);

@@ -4,6 +4,7 @@ import LessonScreen from '../app/lesson/[id]';
 import ModuleScreen from '../app/module/[id]';
 import QuizScreen from '../app/quiz/[moduleId]';
 import RoadmapScreen from '../app/(tabs)/roadmap';
+import DashboardScreen from '../app/(tabs)/dashboard';
 import OnboardingScreen from '../app/onboarding';
 import { useAuthStore } from '@/stores/authStore';
 import { MOCK_PROFILE, MOCK_PROGRESS, MOCK_LESSONS, MOCK_MODULES } from '@/lib/mockData';
@@ -157,4 +158,20 @@ test('failed onboarding stays on the form and allows a retry', async () => {
   expect(await screen.findByText(/Could not save your learning plan/)).toBeTruthy();
   expect(mockRouter.replace).not.toHaveBeenCalled();
   expect(screen.getByRole('button', { name: 'Start Learning 🚀' })).toBeEnabled();
+});
+
+test('dashboard handles a failed roadmap load instead of leaving the rejection unhandled', async () => {
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
+  process.on('unhandledRejection', onUnhandled);
+  try {
+    const load = jest.spyOn(roadmapService, 'getModulesForGoal').mockRejectedValue(new Error('offline'));
+    await render(<DashboardScreen />);
+    await waitFor(() => expect(load).toHaveBeenCalled());
+    expect(await screen.findByText(/Welcome back/)).toBeTruthy();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(unhandled).toEqual([]);
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+  }
 });
