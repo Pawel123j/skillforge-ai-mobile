@@ -214,6 +214,10 @@ user_progress    -- XP, streak, completed lessons/modules
   the app is open (`SIGNED_OUT`), the account data is cleared and the app
   returns to the login screen. A successful refresh, or a network failure that
   leaves the session stored, keeps the user where they are.
+- A sign-up that needs email confirmation leaves nobody signed in on this
+  device: a session stored for a previously signed-in account is ended locally
+  (`signOut({ scope: 'local' })`; other devices are not affected), so a reload
+  opens the login screen instead of restoring that account.
 
 ---
 

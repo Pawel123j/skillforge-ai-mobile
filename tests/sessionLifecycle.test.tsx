@@ -4,6 +4,7 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import RootLayout from '../app/_layout';
 import LoginScreen from '../app/auth/login';
+import RegisterScreen from '../app/auth/register';
 import { useAuthStore } from '@/stores/authStore';
 import { supabase } from '@/lib/supabase';
 
@@ -127,5 +128,46 @@ describe('return to login after the local session expires', () => {
     expect(storedSession()).toBe(false);
     expect(useAuthStore.getState().userId).toBeNull();
     expect(loginCalls()).toBe(0);
+  });
+});
+
+describe('waiting for email confirmation vs an active session', () => {
+  async function registerAccountB() {
+    await render(<RegisterScreen />);
+    await fireEvent.changeText(screen.getByPlaceholderText('Alex Chen'), 'Synthetic B');
+    await fireEvent.changeText(screen.getByPlaceholderText('you@example.com'), 'user-b@example.test');
+    await fireEvent.changeText(screen.getByPlaceholderText('Minimum 8 characters'), 'synthetic-password');
+    await fireEvent.changeText(screen.getByPlaceholderText('Repeat your password'), 'synthetic-password');
+    await fireEvent.press(screen.getByRole('button', { name: 'Create Account' }));
+  }
+
+  test('without a previous session: confirmation screen, nobody signed in', async () => {
+    await registerAccountB();
+    expect(await screen.findByText('Check your email')).toBeTruthy();
+    expect(storedSession()).toBe(false);
+    expect(useAuthStore.getState().userId).toBeNull();
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+  });
+
+  test('with account A signed in: confirmation leaves no restorable session for A', async () => {
+    await signInThroughLoginScreen();
+    expect(storedSession()).toBe(true);
+    await registerAccountB();
+    expect(await screen.findByText('Check your email')).toBeTruthy();
+    expect(useAuthStore.getState().userId).toBeNull();
+    expect(storedSession()).toBe(false);
+    expect(mockBackend.calls).toContain('POST /auth/v1/logout');
+    expect(mockRouter.replace).not.toHaveBeenCalled(); // the confirmation message stays visible
+    await act(() => useAuthStore.getState().initialize()); // app reload
+    expect(useAuthStore.getState().userId).toBeNull();
+  });
+
+  test('signup that returns a session still signs the new account in', async () => {
+    mockBackend.mode.signup = 'session';
+    await registerAccountB();
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith('/onboarding'));
+    expect(useAuthStore.getState().userId).toBe('user-b');
+    expect(storedSession()).toBe(true);
+    expect(mockBackend.calls).not.toContain('POST /auth/v1/logout');
   });
 });

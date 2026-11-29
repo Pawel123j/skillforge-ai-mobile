@@ -87,6 +87,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const result = await authService.signUp({ email, password, fullName });
       if (result.requiresEmailConfirmation) {
         set({ userId: null, email: null, profile: null, progress: null });
+        // supabase.auth.signUp() keeps a previously stored session when the new
+        // account still needs confirmation. Drop it locally so the store and the
+        // persisted session agree that nobody is signed in.
+        await authService.endLocalSession();
         return 'confirmationRequired';
       }
       // The database trigger creates profile/progress atomically with auth.users.
