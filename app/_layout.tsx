@@ -1,19 +1,29 @@
 import { useEffect } from 'react';
 import { View } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useThemeStore } from '@/stores/themeStore';
 import { useAuthStore } from '@/stores/authStore';
 import { ToastContainer } from '@/components/common/ToastContainer';
+import { authService } from '@/services/authService';
 
 export default function RootLayout() {
   const { theme, colors, loadTheme } = useThemeStore();
   const { initialize } = useAuthStore();
+  const router = useRouter();
 
   useEffect(() => {
     loadTheme();
     initialize();
-  }, [initialize, loadTheme]);
+    // A session that expires while the app is open (refresh token rejected)
+    // only surfaces as SIGNED_OUT; return the user to the login screen.
+    const subscription = authService.onAuthStateChange((nextUserId) => {
+      if (nextUserId === null && useAuthStore.getState().sessionEnded()) {
+        router.replace('/auth/login');
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, [initialize, loadTheme, router]);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
