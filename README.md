@@ -218,6 +218,9 @@ user_progress    -- XP, streak, completed lessons/modules
   device: a session stored for a previously signed-in account is ended locally
   (`signOut({ scope: 'local' })`; other devices are not affected), so a reload
   opens the login screen instead of restoring that account.
+- After signing in, the `/` route guard chooses the next screen, as on app
+  start: an unfinished onboarding is resumed (from its first step, because
+  choices are only saved by the final step), otherwise the dashboard opens.
 
 ---
 
