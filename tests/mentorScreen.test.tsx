@@ -73,3 +73,17 @@ test('demo/empty data that loaded fine still produces the tip (existing behaviou
   await render(<MentorScreen />);
   expect(await screen.findByText(NO_PROJECTS_TIP)).toBeTruthy();
 });
+
+test('while the restored account is still loading, no insights are built from empty lists', async () => {
+  let fail!: (e: Error) => void;
+  jest.spyOn(projectService, 'getProjects').mockReturnValue(new Promise((_, reject) => { fail = reject; }));
+  const account = useAuthStore.getState();
+  useAuthStore.setState({ userId: null, profile: null, progress: null }); // session not restored yet
+  await render(<MentorScreen />);
+  await act(async () => { useAuthStore.setState({ userId: account.userId, profile: account.profile, progress: account.progress }); });
+  expect(screen.getByText('Analyzing your progress...')).toBeTruthy();
+  expect(screen.queryByText(NO_PROJECTS_TIP)).toBeNull();
+  await act(async () => { fail(new Error('adapter unavailable')); });
+  expect(await screen.findByText(ERROR_TEXT)).toBeTruthy();
+  expect(screen.queryByText(NO_PROJECTS_TIP)).toBeNull();
+});

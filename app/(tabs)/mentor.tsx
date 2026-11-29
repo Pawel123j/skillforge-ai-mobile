@@ -31,50 +31,49 @@ export default function MentorScreen() {
   const insights = useMemo(() => profile && progress
     ? generateAllInsights(profile, progress, tasks, projects)
     : [], [profile, progress, tasks, projects]);
-  const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [loadFailed, setLoadFailed] = useState(false);
+  // Result of the last finished load and the request it answered. Until a load
+  // for the current user and goal has finished, the screen keeps showing the
+  // loading state, so the rules never run on lists that are still being fetched.
+  const [loaded, setLoaded] = useState<{ key: string; failed: boolean } | null>(null);
 
-  const goal = profile?.learning_goal;
-  const loadInsights = useCallback(async () => {
-    let failed = false;
+  const goal = profile?.learning_goal ?? null;
+  const requestKey = JSON.stringify([userId, goal]);
+  const loadInsights = useCallback(async (): Promise<boolean> => {
+    if (!userId) return false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      if (userId) {
-        const timedOut = new Promise<boolean>((resolve) => {
-          timer = setTimeout(() => resolve(true), MENTOR_LOAD_TIMEOUT_MS);
-        });
-        const loaded = Promise.all([loadTasks(userId), loadProjects(userId, goal ?? null)])
-          // The stores record load failures instead of throwing.
-          .then(() => Boolean(useTaskStore.getState().error || useProjectStore.getState().error), () => true);
-        failed = await Promise.race([loaded, timedOut]);
-      }
-    } finally {
-      clearTimeout(timer);
-      setLoadFailed(failed);
-      setIsLoading(false);
-      setIsRefreshing(false);
-    }
+    const timedOut = new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => resolve(true), MENTOR_LOAD_TIMEOUT_MS);
+    });
+    const done = Promise.all([loadTasks(userId), loadProjects(userId, goal)])
+      // The stores record load failures instead of throwing.
+      .then(() => Boolean(useTaskStore.getState().error || useProjectStore.getState().error), () => true);
+    const failed = await Promise.race([done, timedOut]);
+    clearTimeout(timer);
+    return failed;
   }, [userId, goal, loadTasks, loadProjects]);
 
   useEffect(() => {
-    loadInsights();
-  }, [loadInsights]);
+    let active = true;
+    loadInsights().then((failed) => { if (active) setLoaded({ key: requestKey, failed }); });
+    return () => { active = false; };
+  }, [loadInsights, requestKey]);
 
   const onRefresh = async () => {
     setIsRefreshing(true);
-    await loadInsights();
+    const failed = await loadInsights();
+    setLoaded({ key: requestKey, failed });
+    setIsRefreshing(false);
   };
 
-  if (isLoading) return <LoadingState message="Analyzing your progress..." fullScreen />;
-  if (loadFailed) {
-    return (
-      <ErrorState
-        message={LOAD_ERROR}
-        onRetry={() => { setIsLoading(true); void loadInsights(); }}
-      />
-    );
-  }
+  const retry = async () => {
+    setLoaded(null);
+    const failed = await loadInsights();
+    setLoaded({ key: requestKey, failed });
+  };
+
+  if (loaded?.key !== requestKey) return <LoadingState message="Analyzing your progress..." fullScreen />;
+  if (loaded.failed) return <ErrorState message={LOAD_ERROR} onRetry={() => { void retry(); }} />;
 
   const xpInfo = getXpLevel(progress?.xp ?? 0);
   const nextLevelXp = xpInfo.nextLevelXp - (progress?.xp ?? 0);
