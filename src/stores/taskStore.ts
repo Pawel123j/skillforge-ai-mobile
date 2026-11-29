@@ -66,14 +66,19 @@ export const useTaskStore = create<TaskState>((set, get) => ({
   },
 
   setTaskStatus: async (taskId, status) => {
+    const previous = get().tasks.find((t) => t.id === taskId)?.status;
     // Optimistic update
     set({ tasks: get().tasks.map((t) => (t.id === taskId ? { ...t, status } : t)) });
     try {
       await taskService.updateTaskStatus(taskId, status);
     } catch (err: any) {
-      // Revert on failure
-      set({ tasks: get().tasks.map((t) => (t.id === taskId ? { ...t, status: t.status } : t)) });
-      set({ error: err.message ?? 'Failed to update task status' });
+      // Revert to the status before this change, unless a later change already replaced it.
+      set({
+        tasks: get().tasks.map((t) =>
+          t.id === taskId && previous && t.status === status ? { ...t, status: previous } : t
+        ),
+        error: err.message ?? 'Failed to update task status',
+      });
     }
   },
 
