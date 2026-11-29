@@ -41,7 +41,16 @@ export const roadmapService = {
       .order('order_index');
 
     if (error) throw error;
-    return buildModulesWithProgress(data as Module[], completedModules, completedLessons);
+    const modules = data as Module[];
+    if (!modules.length) return [];
+
+    const lessons = await supabase!
+      .from('lessons')
+      .select('id, module_id')
+      .in('module_id', modules.map((m) => m.id));
+
+    if (lessons.error) throw lessons.error;
+    return buildModulesWithProgress(modules, completedModules, completedLessons, lessons.data, 0);
   },
 
   async getLessonsForModule(moduleId: string, completedLessons: string[]): Promise<LessonWithProgress[]> {
@@ -88,11 +97,14 @@ export const roadmapService = {
 function buildModulesWithProgress(
   modules: Module[],
   completedModules: string[],
-  completedLessons: string[]
+  completedLessons: string[],
+  lessons: Pick<Lesson, 'id' | 'module_id'>[] = MOCK_LESSONS,
+  // Demo data lists lessons for only some modules; those keep showing 4.
+  totalWhenEmpty = 4
 ): ModuleWithProgress[] {
   return modules.map((mod, index) => {
-    const moduleLessons = MOCK_LESSONS.filter((l) => l.module_id === mod.id);
-    const totalLessons = moduleLessons.length || 4; // fallback count for non-mock
+    const moduleLessons = lessons.filter((l) => l.module_id === mod.id);
+    const totalLessons = moduleLessons.length || totalWhenEmpty;
     const completedCount = moduleLessons.filter((l) => completedLessons.includes(l.id)).length;
 
     const isCompleted = completedModules.includes(mod.id);
