@@ -460,9 +460,10 @@ są buildami APK/IPA ani testami urządzeń. Testy zmiany lekcji/modułu chroni�
 przed pozostawieniem poprzedniego stanu po nawigacji.
 
 [SECURITY_PATCH.md](SECURITY_PATCH.md) opisuje trzy ograniczone poprawki i bramkę
-`npm run security:check`. Bieżący surowy audit: **58 high, 18 moderate, 0 critical**;
-wszystkie bezpośrednie advisories dotyczą wskazanych lokalnych poprawek. Nie jest
-to audit zerowy. Dawna poprawka importów SDK 51 została usunięta po czterech
+`npm run security:check`. Surowy audit na 2026-10-19: **58 high, 18 moderate, 0 critical**
+(na 2026-11-29: 0 zgłoszeń, zob. SECURITY_PATCH.md);
+wszystkie ówczesne advisories dotyczyły wskazanych lokalnych poprawek. Nie był
+to wtedy audit zerowy. Dawna poprawka importów SDK 51 została usunięta po czterech
 regresjach ekstraktora SDK 58. Pozostały patch-package stosuje nowe poprawki.
 
 [Supabase integration](supabase/tests/README.md) opisuje rzeczywisty lokalny
