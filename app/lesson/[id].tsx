@@ -75,7 +75,17 @@ function LessonDetail({ id }: { id: string }) {
   };
 
   if (isLoading) return <LoadingState message="Loading lesson..." fullScreen />;
-  if (!lesson) return <ErrorState message="Lesson unavailable. Go back and choose another lesson." />;
+  if (!lesson) {
+    // A link can open this screen with no history (and the stack has no header),
+    // so offer a way to pick another lesson instead of a dead end.
+    return (
+      <ErrorState
+        message="Lesson unavailable. Go back and choose another lesson."
+        actionTitle="Choose another lesson"
+        onRetry={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/roadmap'))}
+      />
+    );
+  }
 
   const TYPE_ICONS: Record<string, string> = {
     reading: '📖',
