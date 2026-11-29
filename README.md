@@ -372,7 +372,9 @@ CI=1 EXPO_OFFLINE=1 npx expo export --platform web
 ```
 
 ESLint 8 uses the Expo configuration in `.eslintrc.cjs`. CI runs all four
-checks. The Jest/Expo screen regressions exercise missing lessons, empty and
+checks. The Jest/Expo screen regressions exercise missing lessons (a link to an
+unknown lesson shows an error with a "Choose another lesson" action: back when
+there is history, otherwise the roadmap), empty and
 failed quizzes, progress changes without remounting, backend module metadata,
 and failed onboarding. They use controlled service responses, not a live
 Supabase deployment. Browser validation also exercised task creation/editing

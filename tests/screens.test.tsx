@@ -12,7 +12,7 @@ import { quizService } from '@/services/quizService';
 import { profileService } from '@/services/profileService';
 import { GoalLabels, SkillLevelLabels, DailyTimeLabels } from '@/constants';
 
-const mockRouter = { back: jest.fn(), push: jest.fn(), replace: jest.fn() };
+const mockRouter = { back: jest.fn(), push: jest.fn(), replace: jest.fn(), canGoBack: jest.fn(() => false) };
 let mockParams = { id: 'lesson-test', moduleId: 'module-test' };
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
@@ -25,6 +25,7 @@ jest.mock('react-native-safe-area-context', () => jest.requireActual('react-nati
 beforeEach(() => {
   jest.restoreAllMocks();
   mockParams = { id: 'lesson-test', moduleId: 'module-test' };
+  mockRouter.canGoBack.mockReturnValue(false);
   useAuthStore.setState({ userId: 'demo-user', profile: MOCK_PROFILE, progress: { ...MOCK_PROGRESS, completed_lessons: [] } });
 });
 
@@ -33,6 +34,27 @@ test('missing lesson resolves loading to an error', async () => {
   await render(<LessonScreen />);
   expect(await screen.findByText(/Lesson unavailable/)).toBeTruthy();
   expect(screen.queryByText('Loading lesson...')).toBeNull();
+});
+
+test.each([
+  ['a link with no history', false, 'replace', '/(tabs)/roadmap'],
+  ['in-app navigation', true, 'back', undefined],
+] as const)('missing lesson opened from %s offers a way to another lesson', async (_entry, canGoBack, method, target) => {
+  mockRouter.canGoBack.mockReturnValue(canGoBack);
+  jest.spyOn(roadmapService, 'getLessonById').mockResolvedValue(null);
+  await render(<LessonScreen />);
+  await fireEvent.press(await screen.findByRole('button', { name: 'Choose another lesson' }));
+  expect(mockRouter[method]).toHaveBeenCalledTimes(1);
+  if (target) expect(mockRouter.replace).toHaveBeenCalledWith(target);
+  expect(mockRouter[method === 'back' ? 'replace' : 'back']).not.toHaveBeenCalled();
+});
+
+test('existing lesson shows its content and no error action', async () => {
+  jest.spyOn(roadmapService, 'getLessonById').mockResolvedValue({ ...MOCK_LESSONS[0], id: mockParams.id });
+  await render(<LessonScreen />);
+  expect(await screen.findByText('Mark as Completed ✓')).toBeTruthy();
+  expect(screen.queryByText(/Lesson unavailable/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Choose another lesson' })).toBeNull();
 });
 
 test('lesson completion follows updated user progress', async () => {
