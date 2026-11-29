@@ -48,7 +48,16 @@ export default function ModuleDetailScreen() {
   }, [id, progress?.completed_lessons, requestKey]);
 
   if (isLoading) return <LoadingState message="Loading module..." fullScreen />;
-  if (!module) return <ErrorState message="Module unavailable. Go back and choose another module." />;
+  if (!module) {
+    // Opened from a link there is no history (and no header), so offer a way out.
+    return (
+      <ErrorState
+        message="Module unavailable. Go back and choose another module."
+        actionTitle="Choose another module"
+        onRetry={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/roadmap'))}
+      />
+    );
+  }
 
   const completedCount = lessons.filter((l) => l.is_completed).length;
   const progress_pct = calcProgressPercent(completedCount, lessons.length);

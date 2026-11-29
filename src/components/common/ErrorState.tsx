@@ -6,9 +6,11 @@ import { Button } from './Button';
 interface ErrorStateProps {
   message?: string;
   onRetry?: () => void;
+  /** Label of the onRetry button; defaults to "Try Again". */
+  actionTitle?: string;
 }
 
-export function ErrorState({ message = 'Something went wrong.', onRetry }: ErrorStateProps) {
+export function ErrorState({ message = 'Something went wrong.', onRetry, actionTitle = 'Try Again' }: ErrorStateProps) {
   const { colors } = useThemeStore();
 
   return (
@@ -17,7 +19,7 @@ export function ErrorState({ message = 'Something went wrong.', onRetry }: Error
       <Text style={[styles.title, { color: colors.text }]}>Oops!</Text>
       <Text style={[styles.message, { color: colors.textSecondary }]}>{message}</Text>
       {onRetry && (
-        <Button title="Try Again" onPress={onRetry} variant="outline" style={styles.button} />
+        <Button title={actionTitle} onPress={onRetry} variant="outline" style={styles.button} />
       )}
     </View>
   );

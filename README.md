@@ -153,9 +153,12 @@ skillforge-ai-mobile/
 
 ### Prerequisites
 
-- Node.js 18+
-- npm or yarn
-- Expo CLI (`npm install -g expo-cli`)
+- Node.js 22.13+ or 24.3+ (`engines` in `package.json`; CI uses Node 22 and 24)
+- npm 11.19.1, the version pinned in `packageManager`. The npm bundled with
+  Node 22 (10.x) rejects this lockfile in `npm ci` (`EUSAGE ... Missing: glob@13.0.7`),
+  so use `npx npm@11.19.1 ci` or install it with `npm install --global npm@11.19.1`
+  as CI does.
+- No global Expo CLI: the project's own CLI runs through `npx expo`.
 - Expo Go app on your phone (for testing)
 
 ### 1. Clone and Install
@@ -163,7 +166,7 @@ skillforge-ai-mobile/
 ```bash
 git clone https://github.com/pawel123j/skillforge-ai-mobile.git
 cd skillforge-ai-mobile
-npm install
+npx npm@11.19.1 ci   # installs the lockfile and applies patches/ via postinstall
 ```
 
 ### 2. Environment Variables (Optional)
@@ -238,6 +241,20 @@ user_progress    -- XP, streak, completed lessons/modules
 - ✅ Service role key is never exposed in the frontend
 - ✅ Automatic profile + progress creation on signup via database trigger
 
+### Session handling
+
+- When Supabase rejects the refresh token of an expired stored session while
+  the app is open (`SIGNED_OUT`), the account data is cleared and the app
+  returns to the login screen. A successful refresh, or a network failure that
+  leaves the session stored, keeps the user where they are.
+- A sign-up that needs email confirmation leaves nobody signed in on this
+  device: a session stored for a previously signed-in account is ended locally
+  (`signOut({ scope: 'local' })`; other devices are not affected), so a reload
+  opens the login screen instead of restoring that account.
+- After signing in, the `/` route guard chooses the next screen, as on app
+  start: an unfinished onboarding is resumed (from its first step, because
+  choices are only saved by the final step), otherwise the dashboard opens.
+
 ---
 
 ## 🌐 Environment Variables
@@ -275,54 +292,30 @@ Zrzuty ekranu: patrz [docs/screenshots/README.md](docs/screenshots/README.md).
 ## ✅ Testy, lint i CI
 
 ```bash
-npm run lint         # ESLint
-npm run type-check   # tsc --noEmit
-npm test             # 15 testów silnika mentora
+npm run lint -- --max-warnings 0
+npm run type-check
+npm test
 ```
 
-CI uruchamia wszystkie trzy na każdej gałęzi.
+`npm test` (Jest, 89 testów na 2026-11-29) obejmuje ekrany, sesję i zmianę
+konta (prawdziwy klient supabase-js z lokalnym adapterem HTTP), sklepy, serwisy
+i silnik mentora. Lint działa bez dopuszczalnych ostrzeżeń.
 
-**ESLint nie działał do tej pory w ogóle.** Skrypt `lint` był w package.json
-od początku, ale nie było pliku konfiguracyjnego — polecenie kończyło się
-komunikatem „ESLint couldn't find a configuration file". Teraz konfiguracja
-jest, a próg `--max-warnings 23` to **rejestr długu, nie cel**: ma spadać,
-nigdy rosnąć. Zostało 14 ostrzeżeń `react-hooks/exhaustive-deps` i kilka
-nieużywanych zmiennych w ekranach. Tablic zależności świadomie nie ruszałem —
-ich zmiana zmienia, kiedy efekt się uruchamia, a bez możliwości odpalenia
-aplikacji nie da się sprawdzić skutku.
-
-Testy pokrywają silnik mentora, bo to jedyna nietrywialna logika biznesowa
-w projekcie. Sprawdzają przede wszystkim **kolejność reguł**: pierwszy
-pasujący warunek wygrywa i przesłania resztę, więc to, że ostrzeżenie
-o bezczynności ma pierwszeństwo przed gratulacjami za serię, jest decyzją
-produktową — a w kodzie widać ją wyłącznie przez układ `if`-ów.
+CI (`.github/workflows/ci.yml`) ma trzy zadania: `quality` (bramka
+bezpieczeństwa, toolchain, lint, typy, Jest, eksport web z konfiguracją Supabase
+i w trybie demo, testy przeglądarkowe), `auth-postgrest` (prawdziwe Auth i
+PostgREST w jednorazowych kontenerach) oraz `database-policies` (polityki RLS
+na PostgreSQL 16). Szczegóły i wymagania lokalne: sekcja
+„Verified development checks” poniżej.
 
 ---
 
 ## ⚠️ Znane podatności zależności
 
-`npm audit` zgłasza **1 krytyczną i 13 wysokich**, których **nie da się
-naprawić bez migracji Expo SDK 51 → 57 i React Native 0.74 → 0.87**.
-Wszystko, co dało się naprawić bez zmiany wersji głównych, zostało
-naprawione (58 → 44 zgłoszeń); wersje w obrębie SDK 51 podniesione do
-najnowszych łatek.
-
-Dwie rzeczy warte odnotowania:
-
-1. **To są narzędzia deweloperskie, nie kod aplikacji.** Sprawdzone
-   w drzewie zależności: `react-native` jest oznaczone wyłącznie *przez*
-   `@react-native-community/cli*`, a pozostałe wpisy to `metro`,
-   `@expo/cli`, `tar`, `postcss`, `image-size` i serwer deweloperski.
-   Żadne z nich nie trafia do binarki instalowanej na telefonie. Ryzyko
-   dotyczy maszyny, na której budujesz, a nie użytkownika aplikacji.
-2. **Migracja SDK to osobne zadanie.** Sześć wersji głównych SDK
-   (expo-router 3 → 6, React 18 → 19, nowa architektura React Native)
-   to zmiana, której nie da się zweryfikować bez uruchomienia aplikacji
-   na emulatorze. Zrobiona „na ślepo" byłaby gorsza niż jej brak.
-
-CI raportuje ten stan do logu, ale **nie blokuje** na nim builda —
-blokujące `npm audit` oznaczałoby CI stale czerwone niezależnie od zmian
-w kodzie, a takie CI przestaje się czytać.
+Projekt działa na Expo SDK 58 / React Native 0.88. Na 2026-11-29 `npm audit`
+nie zgłasza żadnych podatności. `npm run security:check` blokuje CI przy
+każdym nieoczekiwanym zgłoszeniu; stan lokalnych poprawek (braces, sprintf-js)
+i ich termin przeglądu opisuje [SECURITY_PATCH.md](SECURITY_PATCH.md).
 
 ---
 
@@ -334,6 +327,10 @@ The mentor screen uses a **rule-based engine** that analyzes:
 - Completed lessons vs. projects → actionable suggestions
 - Pending task count → focus reminders
 - XP milestones → achievement messages
+
+If the tasks or projects the rules read cannot be loaded (an error, or no
+answer within 15 seconds), the mentor shows an error with **Try Again** instead
+of insights computed from missing data.
 
 The service layer is designed to be **drop-in replaced** with OpenAI API:
 
@@ -457,17 +454,33 @@ Built with ⚡ by [SkillForge AI](https://github.com/pawel123j/skillforge-ai-mob
 
 ## Verified development checks
 
-Use Node 22 and `npm ci`, then run:
+Use Node 22 and npm 11.19.1 (`npx npm@11.19.1 ci`, see Prerequisites), then
+run the same steps as the `quality` job in `.github/workflows/ci.yml`. None of
+them needs a backend, an account or network access beyond the install:
 
 ```bash
+npm run security:check
+npm run test:toolchain
 npm run lint -- --max-warnings 0
 npm run type-check
 npm test
 CI=1 EXPO_OFFLINE=1 npx expo export --platform web
 ```
 
-ESLint 8 uses the Expo configuration in `.eslintrc.cjs`. CI runs all four
-checks. The Jest/Expo screen regressions exercise missing lessons, empty and
+ESLint 9 uses the Expo flat configuration in `eslint.config.js`.
+
+Checks that need more than Node:
+
+| Check | Needs | Command |
+|---|---|---|
+| Database policies (RLS) | Python 3.12+, an isolated PostgreSQL 16 | `SKILLFORGE_TEST_ADMIN_URL=... python -m pytest -q supabase/tests` |
+| Auth/PostgREST stack | Docker daemon | `python supabase/tests/run_local_stack.py` |
+| Browser regressions | Chrome/Chromium with a working sandbox; run as a non-root user (Chromium refuses its sandbox as root) | `python -m pytest -q e2e` (after the web export) |
+| Android/iOS | EAS account, devices or emulators | see "Building for Production" |
+
+The Jest/Expo screen regressions exercise missing lessons (a link to an
+unknown lesson shows an error with a "Choose another lesson" action: back when
+there is history, otherwise the roadmap), empty and
 failed quizzes, progress changes without remounting, backend module metadata,
 and failed onboarding. They use controlled service responses, not a live
 Supabase deployment. Browser validation also exercised task creation/editing
@@ -518,9 +531,10 @@ są buildami APK/IPA ani testami urządzeń. Testy zmiany lekcji/modułu chroni�
 przed pozostawieniem poprzedniego stanu po nawigacji.
 
 [SECURITY_PATCH.md](SECURITY_PATCH.md) opisuje trzy ograniczone poprawki i bramkę
-`npm run security:check`. Bieżący surowy audit: **58 high, 18 moderate, 0 critical**;
-wszystkie bezpośrednie advisories dotyczą wskazanych lokalnych poprawek. Nie jest
-to audit zerowy. Dawna poprawka importów SDK 51 została usunięta po czterech
+`npm run security:check`. Surowy audit na 2026-10-19: **58 high, 18 moderate, 0 critical**
+(na 2026-11-29: 0 zgłoszeń, zob. SECURITY_PATCH.md);
+wszystkie ówczesne advisories dotyczyły wskazanych lokalnych poprawek. Nie był
+to wtedy audit zerowy. Dawna poprawka importów SDK 51 została usunięta po czterech
 regresjach ekstraktora SDK 58. Pozostały patch-package stosuje nowe poprawki.
 
 [Supabase integration](supabase/tests/README.md) opisuje rzeczywisty lokalny

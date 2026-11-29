@@ -29,6 +29,13 @@ interface AuthState {
 }
 
 let sessionVersion = 0;
+// While signIn, signUp or signOut runs, Supabase emits SIGNED_IN / SIGNED_OUT /
+// TOKEN_REFRESHED for the session that operation is creating or ending. The
+// operation sets the state (and its caller navigates) itself, so the auth
+// listener must ignore those events; otherwise it resets the session
+// mid-operation and sign-in fails with "Session changed. Please try again.".
+let accountOperations = 0;
+export const isOwnAuthChange = () => accountOperations > 0;
 export const captureSession = () => {
   const version = sessionVersion;
   return () => version === sessionVersion;
@@ -91,6 +98,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (get().isLoading) throw new Error('Another account operation is pending.');
     const version = ++sessionVersion;
     set({ isLoading: true, error: null });
+    accountOperations++;
     try {
       const result = await authService.signIn({ email, password });
       if (version !== sessionVersion) throw new Error('Session changed. Please try again.');
@@ -102,6 +110,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (version === sessionVersion) set({ error: err.message ?? 'Login failed' });
       throw err;
     } finally {
+      accountOperations--;
       if (version === sessionVersion) set({ isLoading: false });
     }
   },
@@ -110,11 +119,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (get().isLoading) throw new Error('Another account operation is pending.');
     const version = ++sessionVersion;
     set({ isLoading: true, error: null });
+    accountOperations++;
     try {
       const result = await authService.signUp({ email, password, fullName });
       if (version !== sessionVersion) throw new Error('Session changed. Please try again.');
       if (result.requiresEmailConfirmation) {
         get().clearSession();
+        // supabase.auth.signUp() keeps a previously stored session when the new
+        // account still needs confirmation. End it locally (other devices keep
+        // theirs) so a reload cannot restore that account.
+        await authService.endLocalSession();
         return 'confirmationRequired';
       }
       // The database trigger owns profile/progress creation; do not insert twice.
@@ -127,6 +141,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (version === sessionVersion) set({ error: err.message ?? 'Registration failed' });
       throw err;
     } finally {
+      accountOperations--;
       if (version === sessionVersion) set({ isLoading: false });
     }
   },
@@ -134,6 +149,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   signOut: async () => {
     const version = ++sessionVersion;
     set({ isLoading: true, error: null });
+    accountOperations++;
     try {
       await authService.signOut();
       if (version === sessionVersion) get().clearSession();
@@ -141,6 +157,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (version === sessionVersion) set({ error: err.message ?? 'Logout failed' });
       throw err;
     } finally {
+      accountOperations--;
       if (version === sessionVersion) set({ isLoading: false });
     }
   },
