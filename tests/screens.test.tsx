@@ -49,6 +49,31 @@ test.each([
   expect(mockRouter[method === 'back' ? 'replace' : 'back']).not.toHaveBeenCalled();
 });
 
+test.each([
+  ['module', 'link', false],
+  ['module', 'in-app', true],
+  ['quiz', 'link', false],
+  ['quiz', 'in-app', true],
+] as const)('unknown %s opened from a %s offers a way to another module', async (screenName, _entry, canGoBack) => {
+  mockRouter.canGoBack.mockReturnValue(canGoBack);
+  if (screenName === 'module') {
+    jest.spyOn(roadmapService, 'getModuleById').mockResolvedValue(null);
+    jest.spyOn(roadmapService, 'getLessonsForModule').mockResolvedValue([]);
+    await render(<ModuleScreen />);
+  } else {
+    jest.spyOn(quizService, 'getQuestionsForModule').mockResolvedValue([]);
+    await render(<QuizScreen />);
+  }
+  await fireEvent.press(await screen.findByRole('button', { name: 'Choose another module' }));
+  if (canGoBack) {
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+  } else {
+    expect(mockRouter.replace).toHaveBeenCalledWith('/(tabs)/roadmap');
+    expect(mockRouter.back).not.toHaveBeenCalled();
+  }
+});
+
 test('existing lesson shows its content and no error action', async () => {
   jest.spyOn(roadmapService, 'getLessonById').mockResolvedValue({ ...MOCK_LESSONS[0], id: mockParams.id });
   await render(<LessonScreen />);
