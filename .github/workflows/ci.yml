@@ -42,6 +42,13 @@ jobs:
       - run: npm run lint -- --max-warnings 0
       - run: npm run type-check
       - run: npm test
+      - name: Build web with a Supabase configuration (static render must not need a browser)
+        run: npx expo export --platform web --output-dir dist-supabase
+        env:
+          CI: '1'
+          EXPO_OFFLINE: '1'
+          EXPO_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
       - name: Build offline demo for web
         run: npx expo export --platform web
         env:
