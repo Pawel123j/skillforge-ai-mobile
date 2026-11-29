@@ -5,6 +5,15 @@ import { progressService } from '@/services/progressService';
 import { Profile, UserProgress } from '@/types';
 import { IS_MOCK_MODE } from '@/lib/supabase';
 import { MOCK_USER_ID, MOCK_PROFILE, MOCK_PROGRESS } from '@/lib/mockData';
+import { useTaskStore } from './taskStore';
+import { useProjectStore } from './projectStore';
+
+// Task and project lists belong to one account. Clear them whenever the account
+// changes so the next account never sees them, even if its own load fails.
+const clearAccountLists = () => {
+  useTaskStore.setState({ tasks: [], error: null });
+  useProjectStore.setState({ projects: [], error: null });
+};
 
 interface AuthState {
   userId: string | null;
@@ -67,6 +76,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const result = await authService.signIn({ email, password });
       await get().loadProfile(result.userId);
+      clearAccountLists();
       set({ userId: result.userId, email: result.email });
     } catch (err: any) {
       set({ error: err.message ?? 'Login failed' });
@@ -87,6 +97,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // The database trigger creates profile/progress atomically with auth.users.
       // A second INSERT fails with a unique constraint (or RLS without a session).
       await get().loadProfile(result.userId);
+      clearAccountLists();
       set({ userId: result.userId, email: result.email });
       return 'signedIn';
     } catch (err: any) {
@@ -101,6 +112,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       await authService.signOut();
+      clearAccountLists();
       set({ userId: null, email: null, profile: null, progress: null });
     } catch (err: any) {
       set({ error: err.message ?? 'Logout failed' });
