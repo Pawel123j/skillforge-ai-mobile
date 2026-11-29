@@ -124,7 +124,16 @@ function QuizContent({ moduleId }: { moduleId: string }) {
   };
 
   if (isLoading) return <LoadingState message="Loading quiz..." fullScreen />;
-  if (!questions.length) return <ErrorState message="Quiz unavailable. Go back and choose another module." />;
+  if (!questions.length) {
+    // Opened from a link there is no history (and no header), so offer a way out.
+    return (
+      <ErrorState
+        message="Quiz unavailable. Go back and choose another module."
+        actionTitle="Choose another module"
+        onRetry={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/roadmap'))}
+      />
+    );
+  }
 
   const currentQuestion = questions[currentIndex];
   const progressPct = ((currentIndex + (selectedAnswer !== null ? 1 : 0)) / questions.length) * 100;

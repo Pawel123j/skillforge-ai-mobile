@@ -10,10 +10,14 @@ import { Task, Project } from '@/types';
 const mockMaybeSingle = jest.fn();
 const mockInsert = jest.fn();
 const mockSignUp = jest.fn();
+const mockSignOut = jest.fn(async (_options?: unknown) => ({ error: null }));
 jest.mock('@/lib/supabase', () => ({
   IS_MOCK_MODE: false,
   supabase: {
-    auth: { signUp: (...args: unknown[]) => mockSignUp(...args) },
+    auth: {
+      signUp: (...args: unknown[]) => mockSignUp(...args),
+      signOut: (options: unknown) => mockSignOut(options),
+    },
     from: () => ({
       select: () => ({ eq: () => ({ maybeSingle: mockMaybeSingle }) }),
       insert: mockInsert,
@@ -34,6 +38,7 @@ test('confirmation-required signup never attempts RLS-protected profile access',
   expect(result).toBe('confirmationRequired');
   expect(profile).not.toHaveBeenCalled();
   expect(mockInsert).not.toHaveBeenCalled();
+  expect(mockSignOut).toHaveBeenCalledWith({ scope: 'local' });
   expect(useAuthStore.getState()).toMatchObject({ userId: null, profile: null, isLoading: false });
 });
 
@@ -43,6 +48,7 @@ test('signup with session loads the trigger-created profile without a duplicate 
   jest.spyOn(progressService, 'getProgress').mockResolvedValue(MOCK_PROGRESS);
   expect(await useAuthStore.getState().signUp('test@example.org', 'test-password', 'Test')).toBe('signedIn');
   expect(mockInsert).not.toHaveBeenCalled();
+  expect(mockSignOut).not.toHaveBeenCalled();
   expect(useAuthStore.getState()).toMatchObject({ userId: 'new-user', profile: MOCK_PROFILE, isLoading: false });
 });
 
