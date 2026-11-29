@@ -14,7 +14,13 @@ import { useProjectStore } from '@/stores/projectStore';
 import { generateAllInsights } from '@/services/mentorService';
 import { MentorInsightCard } from '@/components/cards/MentorInsightCard';
 import { LoadingState } from '@/components/common/LoadingState';
+import { ErrorState } from '@/components/common/ErrorState';
 import { getXpLevel } from '@/utils';
+
+// The mentor's rules read tasks and projects; without them its insights would
+// describe missing data (e.g. "no active projects") as the user's activity.
+export const MENTOR_LOAD_TIMEOUT_MS = 15000;
+const LOAD_ERROR = 'Your mentor could not load your tasks and projects. Check your connection and try again.';
 
 export default function MentorScreen() {
   const { colors } = useThemeStore();
@@ -27,14 +33,25 @@ export default function MentorScreen() {
     : [], [profile, progress, tasks, projects]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const goal = profile?.learning_goal;
   const loadInsights = useCallback(async () => {
+    let failed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       if (userId) {
-        await Promise.all([loadTasks(userId), loadProjects(userId, goal ?? null)]);
+        const timedOut = new Promise<boolean>((resolve) => {
+          timer = setTimeout(() => resolve(true), MENTOR_LOAD_TIMEOUT_MS);
+        });
+        const loaded = Promise.all([loadTasks(userId), loadProjects(userId, goal ?? null)])
+          // The stores record load failures instead of throwing.
+          .then(() => Boolean(useTaskStore.getState().error || useProjectStore.getState().error), () => true);
+        failed = await Promise.race([loaded, timedOut]);
       }
     } finally {
+      clearTimeout(timer);
+      setLoadFailed(failed);
       setIsLoading(false);
       setIsRefreshing(false);
     }
@@ -50,6 +67,14 @@ export default function MentorScreen() {
   };
 
   if (isLoading) return <LoadingState message="Analyzing your progress..." fullScreen />;
+  if (loadFailed) {
+    return (
+      <ErrorState
+        message={LOAD_ERROR}
+        onRetry={() => { setIsLoading(true); void loadInsights(); }}
+      />
+    );
+  }
 
   const xpInfo = getXpLevel(progress?.xp ?? 0);
   const nextLevelXp = xpInfo.nextLevelXp - (progress?.xp ?? 0);

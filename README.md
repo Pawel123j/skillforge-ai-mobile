@@ -240,6 +240,10 @@ The mentor screen uses a **rule-based engine** that analyzes:
 - Pending task count → focus reminders
 - XP milestones → achievement messages
 
+If the tasks or projects the rules read cannot be loaded (an error, or no
+answer within 15 seconds), the mentor shows an error with **Try Again** instead
+of insights computed from missing data.
+
 The service layer is designed to be **drop-in replaced** with OpenAI API:
 
 ```typescript
