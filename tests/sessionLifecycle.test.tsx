@@ -3,18 +3,19 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import RootLayout from '../app/_layout';
+import Index from '../app/index';
 import LoginScreen from '../app/auth/login';
 import RegisterScreen from '../app/auth/register';
 import { useAuthStore } from '@/stores/authStore';
 import { supabase } from '@/lib/supabase';
 
-type Mode = { refresh: 'accept' | 'reject'; signup: 'confirm' | 'session'; expiresIn: number };
+type Mode = { refresh: 'accept' | 'reject'; signup: 'confirm' | 'session'; expiresIn: number; onboarded: boolean };
 type Backend = { mode: Mode; storage: Map<string, string>; calls: string[] };
 
 jest.mock('@/lib/supabase', () => {
   const { createClient } = jest.requireActual('@supabase/supabase-js');
   // Lives inside the factory: jest.mock is hoisted above module-level constants.
-  const mockBackend: Backend = { mode: { refresh: 'accept', signup: 'confirm', expiresIn: 3600 }, storage: new Map(), calls: [] };
+  const mockBackend: Backend = { mode: { refresh: 'accept', signup: 'confirm', expiresIn: 3600, onboarded: true }, storage: new Map(), calls: [] };
   const b64 = (v: object) => Buffer.from(JSON.stringify(v)).toString('base64url');
   const user = (id: string, email: string) => ({ id, email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' });
   const session = (id: string, email: string) => {
@@ -27,7 +28,7 @@ jest.mock('@/lib/supabase', () => {
   };
   const json = (status: number, body: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   const rows: Record<string, (id: string) => object> = {
-    profiles: (id) => ({ id: `p-${id}`, user_id: id, full_name: 'Synthetic User', learning_goal: 'frontend', skill_level: 'beginner', daily_time_minutes: 30, onboarding_completed: true, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' }),
+    profiles: (id) => ({ id: `p-${id}`, user_id: id, full_name: 'Synthetic User', learning_goal: 'frontend', skill_level: 'beginner', daily_time_minutes: 30, onboarding_completed: mockBackend.mode.onboarded, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' }),
     user_progress: (id) => ({ id: `g-${id}`, user_id: id, xp: 0, level: 1, streak_days: 0, last_activity_date: null, completed_lessons: [], completed_modules: [], current_module_id: null, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' }),
   };
   const fetch = async (input: string, init: { method?: string; body?: string; headers?: Record<string, string> } = {}) => {
@@ -82,7 +83,7 @@ const storedSession = () => [...mockBackend.storage.keys()].some((k) => k.endsWi
 const loginCalls = () => mockRouter.replace.mock.calls.filter(([to]) => to === '/auth/login').length;
 
 beforeEach(async () => {
-  mockBackend.mode = { refresh: 'accept', signup: 'confirm', expiresIn: 3600 };
+  mockBackend.mode = { refresh: 'accept', signup: 'confirm', expiresIn: 3600, onboarded: true };
   mockBackend.storage.clear();
   useAuthStore.setState({ userId: null, email: null, profile: null, progress: null, isLoading: false, isInitialized: false, error: null });
   await render(<RootLayout />);
@@ -91,14 +92,25 @@ beforeEach(async () => {
   mockRouter.replace.mockClear();
 });
 
+// Signs in through LoginScreen and follows its navigation through the `/` route
+// guard (as expo-router would); returns the screen the user finally lands on.
 async function signInThroughLoginScreen() {
   await render(<LoginScreen />);
   await fireEvent.changeText(screen.getByPlaceholderText('you@example.com'), 'user-a@example.test');
   await fireEvent.changeText(screen.getByPlaceholderText('Your password'), 'synthetic-password');
   await fireEvent.press(screen.getByText('Sign In'));
-  await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith('/(tabs)/dashboard'));
+  await waitFor(() => expect(mockRouter.replace).toHaveBeenCalled());
   expect(useAuthStore.getState().userId).toBe('user-a');
+  let target = mockRouter.replace.mock.calls[0][0];
+  if (target === '/') {
+    mockRouter.replace.mockClear();
+    const guard = await render(<Index />);
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalled());
+    target = mockRouter.replace.mock.calls[0][0];
+    await guard.unmount(); // expo-router replaces the guard with the target screen
+  }
   mockRouter.replace.mockClear();
+  return target;
 }
 
 describe('return to login after the local session expires', () => {
@@ -128,6 +140,26 @@ describe('return to login after the local session expires', () => {
     expect(storedSession()).toBe(false);
     expect(useAuthStore.getState().userId).toBeNull();
     expect(loginCalls()).toBe(0);
+  });
+});
+
+describe('resuming an interrupted onboarding', () => {
+  test('signing in with an unfinished onboarding resumes onboarding', async () => {
+    mockBackend.mode.onboarded = false;
+    expect(await signInThroughLoginScreen()).toBe('/onboarding');
+  });
+
+  test('signing in with a finished onboarding opens the dashboard', async () => {
+    expect(await signInThroughLoginScreen()).toBe('/(tabs)/dashboard');
+  });
+
+  test('restarting the app with a stored session and unfinished onboarding resumes onboarding', async () => {
+    mockBackend.mode.onboarded = false;
+    await signInThroughLoginScreen();
+    useAuthStore.setState({ userId: null, profile: null, progress: null, isInitialized: false });
+    await act(() => useAuthStore.getState().initialize()); // cold start restores the stored session
+    await render(<Index />);
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith('/onboarding'));
   });
 });
 
