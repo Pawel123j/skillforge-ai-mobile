@@ -404,7 +404,7 @@ Checks that need more than Node:
 |---|---|---|
 | Database policies (RLS) | Python 3.12+, an isolated PostgreSQL 16 | `SKILLFORGE_TEST_ADMIN_URL=... python -m pytest -q supabase/tests` |
 | Auth/PostgREST stack | Docker daemon | `python supabase/tests/run_local_stack.py` |
-| Browser regressions | Chrome/Chromium with a working sandbox | `python -m pytest -q e2e` (after the web export) |
+| Browser regressions | Chrome/Chromium with a working sandbox; run as a non-root user (Chromium refuses its sandbox as root) | `python -m pytest -q e2e` (after the web export) |
 | Android/iOS | EAS account, devices or emulators | see "Building for Production" |
 
 The Jest/Expo screen regressions exercise missing lessons (a link to an
