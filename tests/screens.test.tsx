@@ -175,3 +175,10 @@ test('dashboard handles a failed roadmap load instead of leaving the rejection u
     process.off('unhandledRejection', onUnhandled);
   }
 });
+
+test('demo quiz exists for demo modules only, like the database', async () => {
+  const { MOCK_MODULES } = jest.requireActual('@/lib/mockData');
+  const demoModule = Object.values(MOCK_MODULES as Record<string, { id: string }[]>).flat()[0];
+  expect((await quizService.getQuestionsForModule(demoModule.id)).length).toBeGreaterThan(0);
+  expect(await quizService.getQuestionsForModule('unknown-module')).toEqual([]);
+});

@@ -1,12 +1,16 @@
 import { supabase, IS_MOCK_MODE } from '@/lib/supabase';
-import { MOCK_QUIZ_QUESTIONS } from '@/lib/mockData';
+import { MOCK_MODULES, MOCK_QUIZ_QUESTIONS } from '@/lib/mockData';
 import { QuizQuestion, QuizResult } from '@/types';
 import { QUIZ_PASS_THRESHOLD } from '@/constants';
 
 export const quizService = {
   async getQuestionsForModule(moduleId: string): Promise<QuizQuestion[]> {
     if (IS_MOCK_MODE) {
-      return MOCK_QUIZ_QUESTIONS[moduleId] ?? generateGenericQuestions(moduleId);
+      if (MOCK_QUIZ_QUESTIONS[moduleId]) return MOCK_QUIZ_QUESTIONS[moduleId];
+      // Like the database, an unknown module has no questions; only real demo
+      // modules without a dedicated quiz get the generic one.
+      const known = Object.values(MOCK_MODULES).flat().some((m) => m.id === moduleId);
+      return known ? generateGenericQuestions(moduleId) : [];
     }
 
     const { data, error } = await supabase!
