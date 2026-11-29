@@ -7,6 +7,8 @@ import Index from '../app/index';
 import LoginScreen from '../app/auth/login';
 import RegisterScreen from '../app/auth/register';
 import { useAuthStore } from '@/stores/authStore';
+import { useTaskStore } from '@/stores/taskStore';
+import { Task } from '@/types';
 import { supabase } from '@/lib/supabase';
 
 type Mode = { refresh: 'accept' | 'reject'; signup: 'confirm' | 'session'; expiresIn: number; onboarded: boolean };
@@ -117,9 +119,11 @@ describe('return to login after the local session expires', () => {
   test('rejected refresh of an expired session clears the account and opens login once', async () => {
     mockBackend.mode.expiresIn = -60; // access token already expired: refresh token is the only credential
     await signInThroughLoginScreen();
+    useTaskStore.setState({ tasks: [{ id: 'task-a', user_id: 'user-a', title: 'Private task of A' } as Task] });
     mockBackend.mode.refresh = 'reject';
     await act(async () => { await supabase!.auth.refreshSession(); }); // what the auto-refresh tick does
     expect(storedSession()).toBe(false);
+    expect(useTaskStore.getState().tasks).toEqual([]); // the expired account's lists are gone too
     expect(useAuthStore.getState()).toMatchObject({ userId: null, email: null, profile: null, progress: null });
     expect(loginCalls()).toBe(1);
   });
@@ -184,11 +188,13 @@ describe('waiting for email confirmation vs an active session', () => {
   test('with account A signed in: confirmation leaves no restorable session for A', async () => {
     await signInThroughLoginScreen();
     expect(storedSession()).toBe(true);
+    useTaskStore.setState({ tasks: [{ id: 'task-a', user_id: 'user-a', title: 'Private task of A' } as Task] });
     await registerAccountB();
     expect(await screen.findByText('Check your email')).toBeTruthy();
     expect(useAuthStore.getState().userId).toBeNull();
     expect(storedSession()).toBe(false);
     expect(mockBackend.calls).toContain('POST /auth/v1/logout');
+    expect(useTaskStore.getState().tasks).toEqual([]);
     expect(mockRouter.replace).not.toHaveBeenCalled(); // the confirmation message stays visible
     await act(() => useAuthStore.getState().initialize()); // app reload
     expect(useAuthStore.getState().userId).toBeNull();

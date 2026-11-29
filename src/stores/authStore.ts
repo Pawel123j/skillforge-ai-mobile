@@ -96,6 +96,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const result = await authService.signUp({ email, password, fullName });
       if (result.requiresEmailConfirmation) {
+        clearAccountLists();
         set({ userId: null, email: null, profile: null, progress: null });
         // supabase.auth.signUp() keeps a previously stored session when the new
         // account still needs confirmation. Drop it locally so the store and the
@@ -137,6 +138,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   // i.e. when the caller should send the user back to the login screen.
   sessionEnded: () => {
     if (signingOut || !get().userId) return false;
+    clearAccountLists();
     set({ userId: null, email: null, profile: null, progress: null });
     return true;
   },
