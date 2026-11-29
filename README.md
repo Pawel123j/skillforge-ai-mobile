@@ -208,6 +208,13 @@ user_progress    -- XP, streak, completed lessons/modules
 - ✅ Service role key is never exposed in the frontend
 - ✅ Automatic profile + progress creation on signup via database trigger
 
+### Session handling
+
+- When Supabase rejects the refresh token of an expired stored session while
+  the app is open (`SIGNED_OUT`), the account data is cleared and the app
+  returns to the login screen. A successful refresh, or a network failure that
+  leaves the session stored, keeps the user where they are.
+
 ---
 
 ## 🌐 Environment Variables
