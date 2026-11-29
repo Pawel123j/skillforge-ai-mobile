@@ -5,6 +5,15 @@ import { progressService } from '@/services/progressService';
 import { Profile, UserProgress } from '@/types';
 import { IS_MOCK_MODE } from '@/lib/supabase';
 import { MOCK_USER_ID, MOCK_PROFILE, MOCK_PROGRESS } from '@/lib/mockData';
+import { useTaskStore } from './taskStore';
+import { useProjectStore } from './projectStore';
+
+// Task and project lists belong to one account. Clear them whenever the account
+// changes so the next account never sees them, even if its own load fails.
+const clearAccountLists = () => {
+  useTaskStore.setState({ tasks: [], error: null });
+  useProjectStore.setState({ projects: [], error: null });
+};
 
 interface AuthState {
   userId: string | null;
@@ -20,11 +29,16 @@ interface AuthState {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, fullName: string) => Promise<'signedIn' | 'confirmationRequired'>;
   signOut: () => Promise<void>;
+  sessionEnded: () => boolean;
   loadProfile: (userId: string) => Promise<void>;
   updateProfile: (updates: Partial<Profile>) => void;
   updateProgress: (progress: UserProgress) => void;
   clearError: () => void;
 }
+
+// True while signOut() runs: Supabase emits SIGNED_OUT inside that call, and
+// signOut() itself owns clearing the account and navigating away.
+let signingOut = false;
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   userId: null,
@@ -67,6 +81,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const result = await authService.signIn({ email, password });
       await get().loadProfile(result.userId);
+      clearAccountLists();
       set({ userId: result.userId, email: result.email });
     } catch (err: any) {
       set({ error: err.message ?? 'Login failed' });
@@ -81,12 +96,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const result = await authService.signUp({ email, password, fullName });
       if (result.requiresEmailConfirmation) {
+        clearAccountLists();
         set({ userId: null, email: null, profile: null, progress: null });
+        // supabase.auth.signUp() keeps a previously stored session when the new
+        // account still needs confirmation. Drop it locally so the store and the
+        // persisted session agree that nobody is signed in.
+        await authService.endLocalSession();
         return 'confirmationRequired';
       }
       // The database trigger creates profile/progress atomically with auth.users.
       // A second INSERT fails with a unique constraint (or RLS without a session).
       await get().loadProfile(result.userId);
+      clearAccountLists();
       set({ userId: result.userId, email: result.email });
       return 'signedIn';
     } catch (err: any) {
@@ -99,14 +120,27 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   signOut: async () => {
     set({ isLoading: true, error: null });
+    signingOut = true;
     try {
       await authService.signOut();
+      clearAccountLists();
       set({ userId: null, email: null, profile: null, progress: null });
     } catch (err: any) {
       set({ error: err.message ?? 'Logout failed' });
     } finally {
+      signingOut = false;
       set({ isLoading: false });
     }
+  },
+
+  // Called when Supabase reports that its stored session is gone (for example
+  // a rejected refresh token). Returns true when an active account was cleared,
+  // i.e. when the caller should send the user back to the login screen.
+  sessionEnded: () => {
+    if (signingOut || !get().userId) return false;
+    clearAccountLists();
+    set({ userId: null, email: null, profile: null, progress: null });
+    return true;
   },
 
   loadProfile: async (userId) => {

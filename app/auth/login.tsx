@@ -39,7 +39,9 @@ export default function LoginScreen() {
   const onSubmit = async (values: LoginValues) => {
     try {
       await signIn(values.email, values.password);
-      router.replace('/(tabs)/dashboard');
+      // The `/` route guard decides between onboarding and the dashboard, so an
+      // onboarding interrupted earlier is resumed after signing in again.
+      router.replace('/');
     } catch {
       setError('email', { message: 'Invalid email or password' });
     }

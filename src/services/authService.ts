@@ -49,6 +49,13 @@ export const authService = {
     if (error) throw error;
   },
 
+  // Removes only this device's stored session (never other devices). Supabase
+  // deletes the local copy even when the revoke request fails.
+  async endLocalSession(): Promise<void> {
+    if (IS_MOCK_MODE) return;
+    await supabase!.auth.signOut({ scope: 'local' });
+  },
+
   async getSession() {
     if (IS_MOCK_MODE) {
       return { userId: MOCK_USER_ID, email: 'demo@skillforge.ai' };

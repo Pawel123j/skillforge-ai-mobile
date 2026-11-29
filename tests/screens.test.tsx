@@ -4,6 +4,7 @@ import LessonScreen from '../app/lesson/[id]';
 import ModuleScreen from '../app/module/[id]';
 import QuizScreen from '../app/quiz/[moduleId]';
 import RoadmapScreen from '../app/(tabs)/roadmap';
+import DashboardScreen from '../app/(tabs)/dashboard';
 import OnboardingScreen from '../app/onboarding';
 import { useAuthStore } from '@/stores/authStore';
 import { MOCK_PROFILE, MOCK_PROGRESS, MOCK_LESSONS, MOCK_MODULES } from '@/lib/mockData';
@@ -12,7 +13,7 @@ import { quizService } from '@/services/quizService';
 import { profileService } from '@/services/profileService';
 import { GoalLabels, SkillLevelLabels, DailyTimeLabels } from '@/constants';
 
-const mockRouter = { back: jest.fn(), push: jest.fn(), replace: jest.fn() };
+const mockRouter = { back: jest.fn(), push: jest.fn(), replace: jest.fn(), canGoBack: jest.fn(() => false) };
 let mockParams = { id: 'lesson-test', moduleId: 'module-test' };
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
@@ -25,6 +26,7 @@ jest.mock('react-native-safe-area-context', () => jest.requireActual('react-nati
 beforeEach(() => {
   jest.restoreAllMocks();
   mockParams = { id: 'lesson-test', moduleId: 'module-test' };
+  mockRouter.canGoBack.mockReturnValue(false);
   useAuthStore.setState({ userId: 'demo-user', profile: MOCK_PROFILE, progress: { ...MOCK_PROGRESS, completed_lessons: [] } });
 });
 
@@ -33,6 +35,52 @@ test('missing lesson resolves loading to an error', async () => {
   await render(<LessonScreen />);
   expect(await screen.findByText(/Lesson unavailable/)).toBeTruthy();
   expect(screen.queryByText('Loading lesson...')).toBeNull();
+});
+
+test.each([
+  ['a link with no history', false, 'replace', '/(tabs)/roadmap'],
+  ['in-app navigation', true, 'back', undefined],
+] as const)('missing lesson opened from %s offers a way to another lesson', async (_entry, canGoBack, method, target) => {
+  mockRouter.canGoBack.mockReturnValue(canGoBack);
+  jest.spyOn(roadmapService, 'getLessonById').mockResolvedValue(null);
+  await render(<LessonScreen />);
+  await fireEvent.press(await screen.findByRole('button', { name: 'Choose another lesson' }));
+  expect(mockRouter[method]).toHaveBeenCalledTimes(1);
+  if (target) expect(mockRouter.replace).toHaveBeenCalledWith(target);
+  expect(mockRouter[method === 'back' ? 'replace' : 'back']).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['module', 'link', false],
+  ['module', 'in-app', true],
+  ['quiz', 'link', false],
+  ['quiz', 'in-app', true],
+] as const)('unknown %s opened from a %s offers a way to another module', async (screenName, _entry, canGoBack) => {
+  mockRouter.canGoBack.mockReturnValue(canGoBack);
+  if (screenName === 'module') {
+    jest.spyOn(roadmapService, 'getModuleById').mockResolvedValue(null);
+    jest.spyOn(roadmapService, 'getLessonsForModule').mockResolvedValue([]);
+    await render(<ModuleScreen />);
+  } else {
+    jest.spyOn(quizService, 'getQuestionsForModule').mockResolvedValue([]);
+    await render(<QuizScreen />);
+  }
+  await fireEvent.press(await screen.findByRole('button', { name: 'Choose another module' }));
+  if (canGoBack) {
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+  } else {
+    expect(mockRouter.replace).toHaveBeenCalledWith('/(tabs)/roadmap');
+    expect(mockRouter.back).not.toHaveBeenCalled();
+  }
+});
+
+test('existing lesson shows its content and no error action', async () => {
+  jest.spyOn(roadmapService, 'getLessonById').mockResolvedValue({ ...MOCK_LESSONS[0], id: mockParams.id });
+  await render(<LessonScreen />);
+  expect(await screen.findByText('Mark as Completed ✓')).toBeTruthy();
+  expect(screen.queryByText(/Lesson unavailable/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Choose another lesson' })).toBeNull();
 });
 
 test('lesson completion follows updated user progress', async () => {
@@ -110,4 +158,27 @@ test('failed onboarding stays on the form and allows a retry', async () => {
   expect(await screen.findByText(/Could not save your learning plan/)).toBeTruthy();
   expect(mockRouter.replace).not.toHaveBeenCalled();
   expect(screen.getByRole('button', { name: 'Start Learning 🚀' })).toBeEnabled();
+});
+
+test('dashboard handles a failed roadmap load instead of leaving the rejection unhandled', async () => {
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
+  process.on('unhandledRejection', onUnhandled);
+  try {
+    const load = jest.spyOn(roadmapService, 'getModulesForGoal').mockRejectedValue(new Error('offline'));
+    await render(<DashboardScreen />);
+    await waitFor(() => expect(load).toHaveBeenCalled());
+    expect(await screen.findByText(/Welcome back/)).toBeTruthy();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(unhandled).toEqual([]);
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+  }
+});
+
+test('demo quiz exists for demo modules only, like the database', async () => {
+  const { MOCK_MODULES } = jest.requireActual('@/lib/mockData');
+  const demoModule = Object.values(MOCK_MODULES as Record<string, { id: string }[]>).flat()[0];
+  expect((await quizService.getQuestionsForModule(demoModule.id)).length).toBeGreaterThan(0);
+  expect(await quizService.getQuestionsForModule('unknown-module')).toEqual([]);
 });

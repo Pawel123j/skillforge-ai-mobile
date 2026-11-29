@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   Switch,
   Alert,
+  Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -72,7 +73,20 @@ export default function ProfileScreen() {
     }
   };
 
+  const performSignOut = async () => {
+    await signOut();
+    router.replace('/auth/login');
+  };
+
   const handleLogout = () => {
+    // react-native-web's Alert.alert is a no-op, so the native confirmation
+    // never appears on web and its buttons can never be pressed.
+    if (Platform.OS === 'web') {
+      if (window.confirm('Are you sure you want to sign out?')) {
+        void performSignOut();
+      }
+      return;
+    }
     Alert.alert(
       'Sign Out',
       'Are you sure you want to sign out?',
@@ -81,10 +95,7 @@ export default function ProfileScreen() {
         {
           text: 'Sign Out',
           style: 'destructive',
-          onPress: async () => {
-            await signOut();
-            router.replace('/auth/login');
-          },
+          onPress: performSignOut,
         },
       ]
     );
