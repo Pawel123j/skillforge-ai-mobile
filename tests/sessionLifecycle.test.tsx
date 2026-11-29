@@ -160,7 +160,7 @@ describe('resuming an interrupted onboarding', () => {
   test('restarting the app with a stored session and unfinished onboarding resumes onboarding', async () => {
     mockBackend.mode.onboarded = false;
     await signInThroughLoginScreen();
-    useAuthStore.setState({ userId: null, profile: null, progress: null, isInitialized: false });
+    await act(async () => { useAuthStore.setState({ userId: null, profile: null, progress: null, isInitialized: false }); });
     await act(() => useAuthStore.getState().initialize()); // cold start restores the stored session
     await render(<Index />);
     await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith('/onboarding'));
