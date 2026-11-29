@@ -25,6 +25,7 @@ const building: Project = {
 beforeEach(() => {
   jest.restoreAllMocks();
   useAuthStore.setState({
+    isInitialized: true,
     userId: 'user-a', profile: MOCK_PROFILE,
     // 4 lessons, active today, below every streak/XP threshold
     progress: { ...MOCK_PROGRESS, completed_lessons: ['l1', 'l2', 'l3', 'l4'], last_activity_date: new Date().toISOString().split('T')[0], streak_days: 1, xp: 0 },
@@ -78,9 +79,11 @@ test('while the restored account is still loading, no insights are built from em
   let fail!: (e: Error) => void;
   jest.spyOn(projectService, 'getProjects').mockReturnValue(new Promise((_, reject) => { fail = reject; }));
   const account = useAuthStore.getState();
-  useAuthStore.setState({ userId: null, profile: null, progress: null }); // session not restored yet
+  useAuthStore.setState({ userId: null, profile: null, progress: null, isInitialized: false }); // session not restored yet
   await render(<MentorScreen />);
-  await act(async () => { useAuthStore.setState({ userId: account.userId, profile: account.profile, progress: account.progress }); });
+  expect(screen.getByText('Analyzing your progress...')).toBeTruthy(); // no empty insights while restoring
+  expect(screen.queryByText(/Personalized Insights/)).toBeNull();
+  await act(async () => { useAuthStore.setState({ userId: account.userId, profile: account.profile, progress: account.progress, isInitialized: true }); });
   expect(screen.getByText('Analyzing your progress...')).toBeTruthy();
   expect(screen.queryByText(NO_PROJECTS_TIP)).toBeNull();
   await act(async () => { fail(new Error('adapter unavailable')); });

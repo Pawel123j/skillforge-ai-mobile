@@ -24,7 +24,7 @@ const LOAD_ERROR = 'Your mentor could not load your tasks and projects. Check yo
 
 export default function MentorScreen() {
   const { colors } = useThemeStore();
-  const { profile, progress, userId } = useAuthStore();
+  const { profile, progress, userId, isInitialized } = useAuthStore();
   const { tasks, loadTasks } = useTaskStore();
   const { projects, loadProjects } = useProjectStore();
 
@@ -72,7 +72,9 @@ export default function MentorScreen() {
     setLoaded({ key: requestKey, failed });
   };
 
-  if (loaded?.key !== requestKey) return <LoadingState message="Analyzing your progress..." fullScreen />;
+  // Until the stored session is restored there is no account to describe; computing
+  // insights now would briefly present empty data as the user's activity.
+  if (!isInitialized || loaded?.key !== requestKey) return <LoadingState message="Analyzing your progress..." fullScreen />;
   if (loaded.failed) return <ErrorState message={LOAD_ERROR} onRetry={() => { void retry(); }} />;
 
   const xpInfo = getXpLevel(progress?.xp ?? 0);
