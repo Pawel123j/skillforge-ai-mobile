@@ -42,20 +42,20 @@ export default function DashboardScreen() {
 
   const loadData = useCallback(async () => {
     if (!userId || !goal || !progress || !profile) return;
+    let activeModule: ModuleWithProgress | null = null;
     try {
       const [modules] = await Promise.all([
         roadmapService.getModulesForGoal(goal, progress.completed_modules, progress.completed_lessons),
         loadTasks(userId),
         loadProjects(userId, goal),
       ]);
-      const activeModule = modules.find((m) => !m.is_completed && !m.is_locked) ?? modules[0] ?? null;
-      setCurrentModule(activeModule);
+      activeModule = modules.find((m) => !m.is_completed && !m.is_locked) ?? modules[0] ?? null;
     } catch {
       // The roadmap could not be loaded (offline, or no learning path for the goal).
       // Show the rest of the dashboard without a current-module card instead of
       // leaving the rejection unhandled; the Roadmap tab reports the error.
-      setCurrentModule(null);
     } finally {
+      setCurrentModule(activeModule);
       setIsLoading(false);
       setIsRefreshing(false);
     }
