@@ -123,9 +123,12 @@ skillforge-ai-mobile/
 
 ### Prerequisites
 
-- Node.js 18+
-- npm or yarn
-- Expo CLI (`npm install -g expo-cli`)
+- Node.js 22.13+ or 24.3+ (`engines` in `package.json`; CI uses Node 22 and 24)
+- npm 11.19.1, the version pinned in `packageManager`. The npm bundled with
+  Node 22 (10.x) rejects this lockfile in `npm ci` (`EUSAGE ... Missing: glob@13.0.7`),
+  so use `npx npm@11.19.1 ci` or install it with `npm install --global npm@11.19.1`
+  as CI does.
+- No global Expo CLI: the project's own CLI runs through `npx expo`.
 - Expo Go app on your phone (for testing)
 
 ### 1. Clone and Install
@@ -133,7 +136,7 @@ skillforge-ai-mobile/
 ```bash
 git clone https://github.com/pawel123j/skillforge-ai-mobile.git
 cd skillforge-ai-mobile
-npm install
+npx npm@11.19.1 ci   # installs the lockfile and applies patches/ via postinstall
 ```
 
 ### 2. Environment Variables (Optional)
@@ -380,17 +383,31 @@ Built with ⚡ by [SkillForge AI](https://github.com/pawel123j/skillforge-ai-mob
 
 ## Verified development checks
 
-Use Node 22 and `npm ci`, then run:
+Use Node 22 and npm 11.19.1 (`npx npm@11.19.1 ci`, see Prerequisites), then
+run the same steps as the `quality` job in `.github/workflows/ci.yml`. None of
+them needs a backend, an account or network access beyond the install:
 
 ```bash
+npm run security:check
+npm run test:toolchain
 npm run lint -- --max-warnings 0
 npm run type-check
 npm test
 CI=1 EXPO_OFFLINE=1 npx expo export --platform web
 ```
 
-ESLint 8 uses the Expo configuration in `.eslintrc.cjs`. CI runs all four
-checks. The Jest/Expo screen regressions exercise missing lessons (a link to an
+ESLint 9 uses the Expo flat configuration in `eslint.config.js`.
+
+Checks that need more than Node:
+
+| Check | Needs | Command |
+|---|---|---|
+| Database policies (RLS) | Python 3.12+, an isolated PostgreSQL 16 | `SKILLFORGE_TEST_ADMIN_URL=... python -m pytest -q supabase/tests` |
+| Auth/PostgREST stack | Docker daemon | `python supabase/tests/run_local_stack.py` |
+| Browser regressions | Chrome/Chromium with a working sandbox | `python -m pytest -q e2e` (after the web export) |
+| Android/iOS | EAS account, devices or emulators | see "Building for Production" |
+
+The Jest/Expo screen regressions exercise missing lessons (a link to an
 unknown lesson shows an error with a "Choose another lesson" action: back when
 there is history, otherwise the roadmap), empty and
 failed quizzes, progress changes without remounting, backend module metadata,
