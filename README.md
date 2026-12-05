@@ -356,34 +356,6 @@ Levels: Newcomer → Apprentice → Learner → Developer → Practitioner → E
 
 ---
 
-## 🚢 Deployment / GitHub Setup
-
-### Automatic (GitHub CLI)
-
-```bash
-git init
-git add .
-git commit -m "Initial commit: SkillForge AI mobile app"
-gh repo create skillforge-ai-mobile --public --source=. --remote=origin --push
-```
-
-### Manual
-
-1. Create a new public repository at [github.com/new](https://github.com/new) named `skillforge-ai-mobile`
-2. Copy the repository URL
-3. Run:
-
-```bash
-git init
-git add .
-git commit -m "Initial commit: SkillForge AI mobile app"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/skillforge-ai-mobile.git
-git push -u origin main
-```
-
----
-
 ## 📱 Building for Production
 
 ### Install EAS CLI
