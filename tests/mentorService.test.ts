@@ -9,8 +9,10 @@
  * inaczej niż przez układ `if`-ów.
  */
 import {
+  daysSinceLastActivity,
   generateAllInsights,
   generateMentorInsight,
+  isFirstVisit,
 } from '@/services/mentorService';
 import type { Profile, Project, Task, UserProgress } from '@/types';
 
@@ -88,16 +90,6 @@ describe('generateMentorInsight — kolejność reguł', () => {
     expect(insight.message).toContain('7');
   });
 
-  it('brak jakiejkolwiek aktywności traktowany jest jak długa nieobecność', () => {
-    const insight = generateMentorInsight(
-      profile,
-      progressOf({ last_activity_date: null }),
-      [],
-      [],
-    );
-
-    expect(insight.id).toBe('mentor-inactive');
-  });
 
   it('po trzech lekcjach bez projektu podpowiada rozpoczęcie projektu', () => {
     const insight = generateMentorInsight(
@@ -255,5 +247,72 @@ describe('generateAllInsights', () => {
     );
 
     expect(new Set(all.map((i) => i.id)).size).toBe(all.length);
+  });
+});
+
+// ── pierwsza wizyta i powrót po przerwie ─────────────────────────────────
+//
+// Regresja: brak daty aktywności był liczony jak 999 dni przerwy, więc nowe
+// konto witał komunikat „nie było Cię 999 dni”. Brak daty oznacza „nieznane”,
+// a nie „bardzo długa przerwa”.
+
+const newAccount = () => progressOf({ last_activity_date: null, updated_at: daysAgo(0) });
+
+describe('mentor — pierwsza wizyta nowego konta', () => {
+  it('nowe konto dostaje propozycję pierwszej lekcji, a nie komunikat o powrocie', () => {
+    const insight = generateMentorInsight(profile, newAccount(), [], []);
+
+    expect(insight.id).toBe('mentor-first-lesson');
+    expect(insight.action_route).toBe('/(tabs)/roadmap');
+    expect(insight.action_label).toBe('Start First Lesson');
+    expect(insight.message).not.toMatch(/999/);
+  });
+
+  it('widok mentora dla nowego konta zaczyna od pierwszej lekcji i nie ostrzega o bezczynności', () => {
+    const all = generateAllInsights(profile, newAccount(), [], []);
+    const ids = all.map((i) => i.id);
+
+    expect(ids[0]).toBe('insight-first-lesson');
+    expect(ids).not.toContain('insight-inactive');
+    expect(all.map((i) => i.message).join(' ')).not.toMatch(/999/);
+  });
+
+  it('brak daty to nie przerwa — konto z postępem bez daty nie dostaje wymyślonej liczby dni', () => {
+    // np. starszy rekord sprzed zapisywania daty aktywności
+    const legacy = progressOf({ last_activity_date: null, completed_lessons: lessons(1), xp: 50, streak_days: 1 });
+
+    expect(isFirstVisit(legacy)).toBe(false);
+    expect(daysSinceLastActivity(legacy)).toBeNull();
+    expect(generateMentorInsight(profile, legacy, [], []).id).not.toBe('mentor-inactive');
+    expect(generateAllInsights(profile, legacy, [], []).map((i) => i.id)).not.toContain('insight-inactive');
+  });
+});
+
+describe('mentor — powrót po rzeczywistej przerwie', () => {
+  it('osoba wracająca po 10 dniach dostaje komunikat o powrocie z prawdziwą liczbą dni', () => {
+    const returning = progressOf({ last_activity_date: daysAgo(10), completed_lessons: lessons(2), xp: 40, streak_days: 0 });
+
+    const insight = generateMentorInsight(profile, returning, [], []);
+    expect(insight.id).toBe('mentor-inactive');
+    expect(insight.title).toMatch(/Welcome Back/);
+    expect(insight.message).toContain('10 days');
+    expect(insight.message).not.toMatch(/999/);
+
+    const all = generateAllInsights(profile, returning, [], []);
+    expect(all[0].id).toBe('insight-inactive');
+    expect(all[0].message).toContain('10 days');
+    expect(all.map((i) => i.id)).not.toContain('insight-first-lesson');
+  });
+
+  it('data w formacie YYYY-MM-DD (jak zapisuje baza) daje poprawną liczbę dni', () => {
+    const now = Date.parse('2026-12-07T12:00:00.000Z');
+    expect(daysSinceLastActivity(progressOf({ last_activity_date: '2026-12-01' }), now)).toBe(6);
+    expect(daysSinceLastActivity(progressOf({ last_activity_date: '2026-12-07' }), now)).toBe(0);
+  });
+
+  it('przerwa krótsza niż 3 dni nie wywołuje komunikatu o powrocie', () => {
+    const insight = generateMentorInsight(
+      profile, progressOf({ last_activity_date: daysAgo(2), completed_lessons: lessons(1), streak_days: 1 }), [], []);
+    expect(insight.id).not.toBe('mentor-inactive');
   });
 });
