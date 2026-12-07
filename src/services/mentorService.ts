@@ -1,5 +1,28 @@
 import { MentorInsight, UserProgress, Profile, Task, Project } from '@/types';
 
+/**
+ * Whole days since the last activity, or `null` when no activity date is
+ * recorded. A missing date means "unknown", not "a very long break": it must
+ * never be turned into a fake number of days shown to the user.
+ */
+export function daysSinceLastActivity(progress: UserProgress, now: number = Date.now()): number | null {
+  const lastActivity = progress.last_activity_date;
+  if (!lastActivity) return null;
+  const time = new Date(lastActivity).getTime();
+  if (Number.isNaN(time)) return null;
+  return Math.max(0, Math.floor((now - time) / 86400000));
+}
+
+/** A brand-new account: never active and nothing completed yet. */
+export function isFirstVisit(progress: UserProgress): boolean {
+  return (
+    !progress.last_activity_date &&
+    progress.completed_lessons.length === 0 &&
+    progress.completed_modules.length === 0 &&
+    progress.xp === 0
+  );
+}
+
 // Rule-based mentor engine — architecture ready to swap in OpenAI API later.
 export function generateMentorInsight(
   profile: Profile,
@@ -7,10 +30,21 @@ export function generateMentorInsight(
   tasks: Task[],
   projects: Project[]
 ): MentorInsight {
-  const lastActivity = progress.last_activity_date;
-  const daysSinceActivity = lastActivity
-    ? Math.floor((Date.now() - new Date(lastActivity).getTime()) / 86400000)
-    : 999;
+  const daysSinceActivity = daysSinceLastActivity(progress);
+
+  // First visit: a brand-new account has never been active, so there is no
+  // break to talk about. Offer the first lesson instead of a "come back" nag.
+  if (isFirstVisit(progress)) {
+    return {
+      id: 'mentor-first-lesson',
+      type: 'encouragement',
+      title: 'Start Your First Lesson',
+      message: `Welcome to SkillForge! Your roadmap is ready. Open the first lesson — it takes about 20 minutes and earns your first XP.`,
+      icon: '👋',
+      action_label: 'Start First Lesson',
+      action_route: '/(tabs)/roadmap',
+    };
+  }
 
   const pendingTasks = tasks.filter((t) => t.status !== 'done');
   const completedProjects = projects.filter((p) => p.status === 'completed');
@@ -30,12 +64,12 @@ export function generateMentorInsight(
     };
   }
 
-  // Inactive for 3+ days
-  if (daysSinceActivity >= 3) {
+  // Returning after a real break of 3+ days (unknown date = no known break)
+  if (daysSinceActivity !== null && daysSinceActivity >= 3) {
     return {
       id: 'mentor-inactive',
       type: 'warning',
-      title: 'Ready to Continue?',
+      title: 'Welcome Back! Ready to Continue?',
       message: `You haven't completed a lesson in ${daysSinceActivity} days. Try a 20-minute coding session today — even small steps count!`,
       icon: '⏰',
       action_label: 'Continue Learning',
@@ -149,12 +183,21 @@ export function generateAllInsights(
   projects: Project[]
 ): MentorInsight[] {
   const insights: MentorInsight[] = [];
-  const lastActivity = progress.last_activity_date;
-  const daysSinceActivity = lastActivity
-    ? Math.floor((Date.now() - new Date(lastActivity).getTime()) / 86400000)
-    : 999;
+  const daysSinceActivity = daysSinceLastActivity(progress);
 
-  if (daysSinceActivity >= 3) {
+  if (isFirstVisit(progress)) {
+    insights.push({
+      id: 'insight-first-lesson',
+      type: 'encouragement',
+      title: 'Start Your First Lesson',
+      message: 'Welcome to SkillForge! Your roadmap is ready — open the first lesson to earn your first XP.',
+      icon: '👋',
+      action_label: 'Start First Lesson',
+      action_route: '/(tabs)/roadmap',
+    });
+  }
+
+  if (daysSinceActivity !== null && daysSinceActivity >= 3) {
     insights.push({
       id: 'insight-inactive',
       type: 'warning',
