@@ -418,7 +418,7 @@ This project is ready to present in technical interviews and demonstrates real-w
 
 ## 📄 License
 
-MIT — patrz [LICENSE](LICENSE).
+Wszelkie prawa zastrzeżone. © 2026 Paweł Jankowicz. Bez pisemnej zgody autora nie wolno używać, kopiować, modyfikować ani rozpowszechniać kodu. Szczegóły: [LICENSE](LICENSE).
 
 ---
 
