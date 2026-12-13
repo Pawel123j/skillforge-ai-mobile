@@ -32,6 +32,25 @@ export const CHUNK_SIZE = 1800;
 const countKey = (key: string) => `${key}.chunks`;
 const chunkKey = (key: string, index: number) => `${key}.chunk.${index}`;
 
+/**
+ * Dzieli wartość na fragmenty po CHUNK_SIZE jednostek UTF-16, ale nigdy w środku
+ * pary surogatów (np. emoji w user_metadata). Natywny SecureStore koduje każdy
+ * fragment osobno do UTF-8, więc samotny surogat zamieniłby się w U+FFFD i po
+ * złożeniu sesja byłaby uszkodzona.
+ */
+export function splitChunks(value: string): string[] {
+  const chunks: string[] = [];
+  let start = 0;
+  while (start < value.length) {
+    let end = Math.min(start + CHUNK_SIZE, value.length);
+    const last = value.charCodeAt(end - 1);
+    if (end < value.length && last >= 0xd800 && last <= 0xdbff) end -= 1;
+    chunks.push(value.slice(start, end));
+    start = end;
+  }
+  return chunks;
+}
+
 export function createSecureSessionStorage(secure: SecureBackend, legacy?: LegacyBackend): SupabaseStorage {
   async function readSecure(key: string): Promise<string | null> {
     const rawCount = await secure.getItemAsync(countKey(key));
@@ -58,12 +77,12 @@ export function createSecureSessionStorage(secure: SecureBackend, legacy?: Legac
 
   async function writeSecure(key: string, value: string): Promise<void> {
     await removeSecure(key);
-    const count = Math.ceil(value.length / CHUNK_SIZE);
-    for (let i = 0; i < count; i += 1) {
-      await secure.setItemAsync(chunkKey(key, i), value.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE));
+    const chunks = splitChunks(value);
+    for (let i = 0; i < chunks.length; i += 1) {
+      await secure.setItemAsync(chunkKey(key, i), chunks[i]);
     }
     // Licznik zapisywany na końcu: przerwany zapis nie zostawi połowy sesji jako ważnej.
-    await secure.setItemAsync(countKey(key), String(count));
+    await secure.setItemAsync(countKey(key), String(chunks.length));
   }
 
   return {
