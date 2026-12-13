@@ -12,7 +12,7 @@
     "test": "jest --runInBand",
     "test:toolchain": "node --test tests/toolchain.test.cjs",
     "postinstall": "patch-package --error-on-fail",
-    "security:check": "node scripts/security-gate.mjs",
+    "security:check": "node scripts/security-gate.mjs && npm audit --audit-level=low",
     "test:security": "node --test tests/security.test.cjs",
     "test:supabase": "node --test supabase/tests/http.test.mjs"
   },
