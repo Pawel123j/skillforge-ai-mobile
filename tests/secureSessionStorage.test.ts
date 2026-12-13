@@ -1,5 +1,5 @@
 /** SF-04: sesja Supabase w SecureStore (z podziałem na fragmenty i migracją z AsyncStorage). */
-import { CHUNK_SIZE, createSecureSessionStorage } from '@/lib/secureSessionStorage';
+import { CHUNK_SIZE, createSecureSessionStorage, splitChunks } from '@/lib/secureSessionStorage';
 
 function memorySecure() {
   const map = new Map<string, string>();
@@ -58,4 +58,21 @@ test('interrupted write (missing count or chunk) is treated as no session', asyn
   await storage.setItem(KEY, bigSession);
   secure.map.delete(`${KEY}.chunk.1`);
   expect(await storage.getItem(KEY)).toBeNull();
+});
+
+test('a surrogate pair on a chunk boundary survives native UTF-8 encoding of each chunk', async () => {
+  // Natywny SecureStore zapisuje każdy fragment jako UTF-8: samotny surogat staje się U+FFFD.
+  const secure = memorySecure();
+  const nativeSecure = {
+    ...secure,
+    setItemAsync: (k: string, v: string) => secure.setItemAsync(k, Buffer.from(v, 'utf8').toString('utf8')),
+  };
+  const storage = createSecureSessionStorage(nativeSecure);
+  const session = JSON.stringify({ access_token: 'a'.repeat(CHUNK_SIZE - 42), user: { name: 'Paweł 🚀 Test' } });
+  expect(session.charCodeAt(CHUNK_SIZE - 1)).toBe(0xd83d); // para 🚀 zaczyna się na końcu 1. fragmentu
+  await storage.setItem(KEY, session);
+  expect(await storage.getItem(KEY)).toBe(session);
+  const chunks = splitChunks(session);
+  expect(chunks.join('')).toBe(session);
+  expect(chunks.every((c) => c.length <= CHUNK_SIZE)).toBe(true);
 });
