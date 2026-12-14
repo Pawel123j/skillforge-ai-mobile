@@ -151,3 +151,27 @@ def test_forged_quiz_result_is_denied(db):
         db.execute('INSERT INTO quiz_results(user_id,module_id,score,total_questions,passed) VALUES (%s,%s,1,1,true)', (B,module))
     assert db.execute('UPDATE quiz_results SET score=0').rowcount == 0
     assert db.execute('DELETE FROM quiz_results').rowcount == 0
+
+
+def test_quiz_answers_isolate_attempts_between_users(db):
+    question, module = db.execute(
+        'SELECT id, module_id FROM quiz_questions LIMIT 1'
+    ).fetchone()
+    attempt = uuid4()
+    db.execute(
+        '''INSERT INTO quiz_answers
+           (attempt_id, question_id, user_id, module_id, chosen_index, correct)
+           VALUES (%s, %s, %s, %s, 0, false)''',
+        (attempt, question, B, module),
+    )
+    identity(db, A)
+    query = 'SELECT chosen_index FROM quiz_answers WHERE attempt_id=%s'
+    assert db.execute(query, (attempt,)).fetchall() == []
+    assert db.execute(
+        'UPDATE quiz_answers SET chosen_index=1 WHERE attempt_id=%s', (attempt,)
+    ).rowcount == 0
+    assert db.execute(
+        'DELETE FROM quiz_answers WHERE attempt_id=%s', (attempt,)
+    ).rowcount == 0
+    identity(db, B)
+    assert db.execute(query, (attempt,)).fetchall() == [(0,)]
