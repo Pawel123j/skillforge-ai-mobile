@@ -24,18 +24,17 @@ export function TaskCard({ task, busy = false, onPress, onStatusChange, onDelete
   const overdue = isOverdue(task.due_date) && task.status !== 'done';
 
   return (
-    <TouchableOpacity
+    // The card is a plain container with three sibling buttons (status, edit,
+    // delete). On web every TouchableOpacity is a <button>, and a button nested
+    // in another button is invalid HTML: the browser's parser splits it, so the
+    // statically rendered page no longer matches React's tree and hydration
+    // fails with React error #418.
+    <View
       style={[
         styles.card,
         { backgroundColor: colors.card, borderColor: overdue ? colors.error : colors.border },
         task.status === 'done' && styles.done,
       ]}
-      onPress={onPress}
-      disabled={busy}
-      accessibilityRole="button"
-      accessibilityLabel={`Edit ${task.title}`}
-      accessibilityState={{ disabled: busy, busy }}
-      activeOpacity={0.85}
     >
       <View style={styles.row}>
         {/* Status toggle circle */}
@@ -49,13 +48,21 @@ export function TaskCard({ task, busy = false, onPress, onStatusChange, onDelete
           accessibilityRole="button"
           accessibilityState={{ disabled: busy, busy }}
           accessibilityLabel={`Change ${task.title} to ${getTaskStatusLabel(STATUS_CYCLE[task.status])}`}
-          onPress={(event) => { event.stopPropagation(); onStatusChange(STATUS_CYCLE[task.status]); }}
+          onPress={() => onStatusChange(STATUS_CYCLE[task.status])}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
           {task.status === 'done' && <Text style={styles.checkmark}>✓</Text>}
         </TouchableOpacity>
 
-        <View style={styles.content}>
+        <TouchableOpacity
+          style={styles.content}
+          onPress={onPress}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityLabel={`Edit ${task.title}`}
+          accessibilityState={{ disabled: busy, busy }}
+          activeOpacity={0.85}
+        >
           <Text
             style={[
               styles.title,
@@ -90,20 +97,20 @@ export function TaskCard({ task, busy = false, onPress, onStatusChange, onDelete
               </Text>
             )}
           </View>
-        </View>
+        </TouchableOpacity>
 
         <TouchableOpacity
           style={styles.deleteBtn}
           disabled={busy}
           accessibilityRole="button"
           accessibilityLabel={`Delete ${task.title}`}
-          onPress={(event) => { event.stopPropagation(); onDelete(); }}
+          onPress={onDelete}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
           <Text style={[styles.deleteIcon, { color: colors.textMuted }]}>✕</Text>
         </TouchableOpacity>
       </View>
-    </TouchableOpacity>
+    </View>
   );
 }
 

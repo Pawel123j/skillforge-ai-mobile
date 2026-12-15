@@ -1,5 +1,16 @@
 # Recovery checkpoint — 2026-11-17
 
+> **Update 2026-12-14:** hydration error #418 is fixed. Cause: the browser
+> tests' static server answered routes such as `/tasks` or `/lesson/<id>` with
+> `index.html` instead of the route's own pre-rendered page, so React hydrated
+> the markup of `/` under another screen; the task and project cards also
+> nested `<button>` elements, which is invalid HTML on web. The server now
+> resolves routes like `npx expo serve`, the cards keep their buttons side by
+> side, and `e2e/test_hydration.py` loads every screen by a direct link,
+> creates and edits tasks, and fails on any page error. Lint, types, 95 Jest
+> tests, the web exports and 18 browser tests passed. The other items under
+> "Required before merge" below are still open.
+
 Published at the owner's request to preserve current work. Not ready to merge.
 
 Changes include session generation guards, clearing account caches on identity

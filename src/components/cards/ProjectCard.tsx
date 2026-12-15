@@ -19,51 +19,55 @@ export function ProjectCard({ project, busy = false, onPress, onStatusChange }: 
   const statusColor = getProjectStatusColor(project.status);
 
   return (
-    <TouchableOpacity
-      style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}
-      onPress={onPress}
-      disabled={busy}
-      accessibilityRole="button"
-      accessibilityLabel={`Edit ${project.title}`}
-      accessibilityState={{ disabled: busy, busy }}
-      activeOpacity={0.85}
-    >
-      <View style={styles.header}>
-        <View style={styles.titleRow}>
-          <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>
-            {project.title}
-          </Text>
-          {project.is_suggested && (
-            <Badge label="Suggested" backgroundColor={`${colors.primary}22`} color={colors.primary} size="sm" />
-          )}
+    // The edit area and the status buttons are siblings, not nested: on web
+    // each TouchableOpacity is a <button>, and a <button> inside a <button> is
+    // invalid HTML that breaks hydration of the static page (React error #418).
+    <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <TouchableOpacity
+        onPress={onPress}
+        disabled={busy}
+        accessibilityRole="button"
+        accessibilityLabel={`Edit ${project.title}`}
+        accessibilityState={{ disabled: busy, busy }}
+        activeOpacity={0.85}
+      >
+        <View style={styles.header}>
+          <View style={styles.titleRow}>
+            <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>
+              {project.title}
+            </Text>
+            {project.is_suggested && (
+              <Badge label="Suggested" backgroundColor={`${colors.primary}22`} color={colors.primary} size="sm" />
+            )}
+          </View>
+          <Badge
+            label={getProjectStatusLabel(project.status)}
+            backgroundColor={`${statusColor}22`}
+            color={statusColor}
+            size="sm"
+          />
         </View>
-        <Badge
-          label={getProjectStatusLabel(project.status)}
-          backgroundColor={`${statusColor}22`}
-          color={statusColor}
-          size="sm"
-        />
-      </View>
 
-      <Text style={[styles.description, { color: colors.textSecondary }]} numberOfLines={3}>
-        {project.description}
-      </Text>
-
-      {project.tech_stack.length > 0 && (
-        <View style={styles.stack}>
-          {project.tech_stack.map((tech) => (
-            <View key={tech} style={[styles.techBadge, { backgroundColor: colors.surfaceSecondary }]}>
-              <Text style={[styles.techText, { color: colors.textSecondary }]}>{tech}</Text>
-            </View>
-          ))}
-        </View>
-      )}
-
-      {project.github_url && (
-        <Text style={[styles.github, { color: colors.primary }]} numberOfLines={1}>
-          🔗 {project.github_url}
+        <Text style={[styles.description, { color: colors.textSecondary }]} numberOfLines={3}>
+          {project.description}
         </Text>
-      )}
+
+        {project.tech_stack.length > 0 && (
+          <View style={styles.stack}>
+            {project.tech_stack.map((tech) => (
+              <View key={tech} style={[styles.techBadge, { backgroundColor: colors.surfaceSecondary }]}>
+                <Text style={[styles.techText, { color: colors.textSecondary }]}>{tech}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+
+        {project.github_url && (
+          <Text style={[styles.github, { color: colors.primary }]} numberOfLines={1}>
+            🔗 {project.github_url}
+          </Text>
+        )}
+      </TouchableOpacity>
 
       <View style={[styles.footer, { borderTopColor: colors.border }]}>
         <Text style={[styles.footerLabel, { color: colors.textMuted }]}>Change status:</Text>
@@ -82,7 +86,7 @@ export function ProjectCard({ project, busy = false, onPress, onStatusChange }: 
               accessibilityRole="button"
               accessibilityState={{ selected: project.status === s, disabled: busy, busy }}
               accessibilityLabel={`Set ${project.title} to ${getProjectStatusLabel(s)}`}
-              onPress={(event) => { event.stopPropagation(); onStatusChange(s); }}
+              onPress={() => onStatusChange(s)}
             >
               <Text
                 style={[
@@ -96,7 +100,7 @@ export function ProjectCard({ project, busy = false, onPress, onStatusChange }: 
           ))}
         </View>
       </View>
-    </TouchableOpacity>
+    </View>
   );
 }
 
