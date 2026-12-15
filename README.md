@@ -1,7 +1,7 @@
-> **Recovery checkpoint — 2026-11-17:** work in progress, not ready to merge.
-> Browser task creation/editing works, but the E2E suite still rejects a React
-> hydration error (#418). See [RECOVERY_STATUS.md](RECOVERY_STATUS.md) for evidence
-> and remaining checks. Older validation notes below are historical.
+> **Status (2026-12-14):** the React hydration error #418 that blocked the
+> browser suite is fixed and covered by regression tests (direct links to every
+> screen, task creation and editing, no nested buttons). Native Android/iOS
+> execution is still unverified; see [RECOVERY_STATUS.md](RECOVERY_STATUS.md).
 
 # ⚡ SkillForge AI — Mobile Learning Roadmap Assistant
 
@@ -455,8 +455,23 @@ unknown lesson shows an error with a "Choose another lesson" action: back when
 there is history, otherwise the roadmap), empty and
 failed quizzes, progress changes without remounting, backend module metadata,
 and failed onboarding. They use controlled service responses, not a live
-Supabase deployment. Browser validation also exercised task creation/editing
-and the missing-lesson screen at a mobile viewport.
+Supabase deployment. The browser suite (`e2e/`) opens every screen by a direct
+link and fails on any page error, creates and edits tasks after a direct link to
+`/tasks`, checks that a task's status button does not open the edit form, and
+shows the missing-lesson screen at a mobile viewport.
+
+### Serving the web export (hydration #418)
+
+`expo export --platform web` pre-renders one HTML file per route (`tasks.html`,
+`lesson/[id].html`, `+not-found.html`). The host must serve that file for the
+route, as `npx expo serve` does. A single-page-app fallback that answers every
+unknown path with `index.html` gives React the markup of `/` while the router
+renders another screen, and the page throws React error #418. The browser tests
+use the same resolution as `expo serve` (`e2e/browser_support.py`).
+
+On web every `TouchableOpacity` is a `<button>`, so the task and project cards
+keep their edit, status and delete buttons side by side: a `<button>` nested in
+another is invalid HTML and breaks hydration of pre-rendered markup.
 
 Without Supabase settings, task/project/progress data is a session-only demo
 and resets on reload. Theme preferences are persisted. Supabase authentication,

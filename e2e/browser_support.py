@@ -11,6 +11,28 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parent / 'artifacts'
 (ROOT / 'logs').mkdir(parents=True, exist_ok=True)
 
+def resolve_static_route(directory, path):
+    """Map a URL to the file a static host serves for an Expo Router export.
+
+    Mirrors `npx expo serve`: every route has its own pre-rendered HTML
+    (`/tasks` -> `tasks.html`, `/lesson/x` -> `lesson/[id].html`). Answering
+    every unknown path with `index.html` (an SPA fallback) hands React the
+    markup of `/` while the router renders another screen, which is exactly
+    React hydration error #418.
+    """
+    relative = path.strip('/')
+    candidates = [relative, f'{relative}.html', f'{relative}/index.html'] if relative else ['index.html']
+    for candidate in candidates:
+        if (directory / candidate).is_file():
+            return '/' + candidate
+    parent, _, _ = relative.rpartition('/')
+    folder = directory / parent
+    if relative and folder.is_dir():
+        dynamic = sorted(folder.glob('[[]*[]].html'))
+        if dynamic:
+            return '/' + dynamic[0].relative_to(directory).as_posix()
+    return '/+not-found.html'
+
 @contextlib.contextmanager
 def static_site(directory):
     class Handler(http.server.SimpleHTTPRequestHandler):
@@ -19,8 +41,7 @@ def static_site(directory):
         def log_message(self, *args):
             pass
         def do_GET(self):
-            if not Path(self.translate_path(self.path)).exists() and '.' not in self.path.rsplit('/', 1)[-1]:
-                self.path = '/index.html'
+            self.path = resolve_static_route(Path(directory), self.path.split('?', 1)[0])
             super().do_GET()
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
